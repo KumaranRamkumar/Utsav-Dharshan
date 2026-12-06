@@ -10,7 +10,16 @@ if (!process.env.JWT_SECRET) { console.error('JWT_SECRET is missing in .env'); p
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:3000', credentials: true }));
+const allowedOrigins = new Set(
+  (process.env.CLIENT_ORIGIN || 'http://localhost:3000').split(',').map((s) => s.trim()).filter(Boolean)
+);
+if (process.env.VERCEL_URL) allowedOrigins.add(`https://${process.env.VERCEL_URL}`);
+if (process.env.VERCEL_BRANCH_URL) allowedOrigins.add(`https://${process.env.VERCEL_BRANCH_URL}`);
+if (process.env.VERCEL_PROJECT_PRODUCTION_URL) allowedOrigins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+app.use(cors({
+  origin: (origin, cb) => cb(null, !origin || allowedOrigins.has(origin)),
+  credentials: true,
+}));
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads'), { maxAge: '7d' }));
@@ -28,5 +37,9 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong. Please try again.' });
 });
 
-const port = process.env.PORT || 4000;
-app.listen(port, () => console.log(`Utsav Darshan API on http://localhost:${port}`));
+if (!process.env.VERCEL) {
+  const port = process.env.PORT || 4000;
+  app.listen(port, () => console.log(`Utsav Darshan API on http://localhost:${port}`));
+}
+
+module.exports = app;

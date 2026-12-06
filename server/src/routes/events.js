@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+const { put } = require('@vercel/blob');
 const router = require('express').Router();
 const { z } = require('zod');
 const rateLimit = require('express-rate-limit');
@@ -96,11 +98,24 @@ function firstError(parsed) {
     : `Please check the "${parsed.error.issues[0]?.path.join('.')}" field.`;
 }
 
+async function savePoster(file) {
+  if (!file) return null;
+  if (file.buffer && process.env.BLOB_READ_WRITE_TOKEN) {
+    const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype] || '.jpg';
+    const blob = await put(`posters/${crypto.randomBytes(12).toString('hex')}${ext}`, file.buffer, {
+      access: 'public',
+      contentType: file.mimetype,
+    });
+    return blob.url;
+  }
+  return `/uploads/${file.filename}`;
+}
+
 router.post('/events', requireAuth, submitLimiter, upload.single('poster'), ah(async (req, res) => {
   const parsed = eventSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: firstError(parsed) });
   const d = parsed.data;
-  const poster = req.file ? `/uploads/${req.file.filename}` : null;
+  const poster = await savePoster(req.file);
   const { rows } = await query(
     `INSERT INTO events (title,city_id,category_id,venue_name,address,lat,lng,start_date,end_date,description,cultural_significance,poster_url,submitted_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
@@ -119,7 +134,7 @@ router.put('/events/:id', requireAuth, upload.single('poster'), ah(async (req, r
   const parsed = eventSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: firstError(parsed) });
   const d = parsed.data;
-  const poster = req.file ? `/uploads/${req.file.filename}` : ev.poster_url;
+  const poster = req.file ? await savePoster(req.file) : ev.poster_url;
   await query(
     `UPDATE events SET title=$1,city_id=$2,category_id=$3,venue_name=$4,address=$5,lat=$6,lng=$7,start_date=$8,end_date=$9,
      description=$10,cultural_significance=$11,poster_url=$12,status='pending',reject_reason=NULL,updated_at=now() WHERE id=$13`,

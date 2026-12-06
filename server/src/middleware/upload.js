@@ -2,13 +2,15 @@ const multer = require('multer');
 const path = require('path');
 const crypto = require('crypto');
 
-const storage = multer.diskStorage({
-  destination: path.join(__dirname, '..', '..', 'uploads'),
-  filename: (req, file, cb) => {
-    const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype];
-    cb(null, crypto.randomBytes(12).toString('hex') + ext);
-  },
-});
+const storage = process.env.BLOB_READ_WRITE_TOKEN
+  ? multer.memoryStorage()
+  : multer.diskStorage({
+      destination: path.join(__dirname, '..', '..', 'uploads'),
+      filename: (req, file, cb) => {
+        const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[file.mimetype];
+        cb(null, crypto.randomBytes(12).toString('hex') + ext);
+      },
+    });
 
 module.exports = multer({
   storage,
